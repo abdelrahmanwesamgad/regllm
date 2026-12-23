@@ -343,7 +343,13 @@ def _records_path(path: Path) -> Path:
     return path / RECORDS_FILE if path.is_dir() else path
 
 
+def _check_out_dir(path: Path) -> None:
+    if path.exists() and not path.is_dir():
+        raise RegllmError(f"output path {path} exists and is not a directory")
+
+
 def _cmd_build(args: argparse.Namespace) -> int:
+    _check_out_dir(args.out)
     templates = tuple(t.strip() for t in args.templates.split(",") if t.strip())
     config = BuildConfig(
         templates=TemplateConfig(
@@ -373,6 +379,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
 
 
 def _cmd_fetch(args: argparse.Namespace) -> int:
+    _check_out_dir(args.out)
     adapter = _source_adapter(args)
     assert adapter is not None
     warning = getattr(adapter, "redistribution_warning", None)
@@ -450,6 +457,7 @@ def _load_records(path: Path) -> list[Record]:
 
 
 def _cmd_export(args: argparse.Namespace) -> int:
+    _check_out_dir(args.out)
     records = _load_records(args.records)
     _warn_position(
         [r for r in records if args.split == "all" or r.split == args.split], "exporting"
@@ -501,7 +509,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         return COMMANDS[args.command](args)
-    except (RegllmError, ValueError) as exc:
+    except (RegllmError, ValueError, OSError) as exc:
         print(f"regllm: error: {exc}", file=sys.stderr)
         return 1
 

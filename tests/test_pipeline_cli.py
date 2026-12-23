@@ -85,6 +85,31 @@ def test_cli_validate_flags_bad_record(examples_dir, tmp_path, capsys):
     assert "no_placeholders" in capsys.readouterr().err
 
 
+def test_cli_out_is_a_file(examples_dir, tmp_path, capsys):
+    built = tmp_path / "built"
+    assert main(["build", str(examples_dir), "-o", str(built)]) == 0
+    out = tmp_path / "outfile"
+    out.write_text("keep me")
+    for command in (
+        ["build", str(examples_dir)],
+        ["export", str(built), "--to", "trl-sft"],
+        ["fetch", "--offline", "--source", "ecfr", "--select", "title=17,part=240"],
+    ):
+        capsys.readouterr()
+        assert main([*command, "-o", str(out)]) == 1
+        assert capsys.readouterr().err == (
+            f"regllm: error: output path {out} exists and is not a directory\n"
+        )
+    assert out.read_text() == "keep me"
+
+
+def test_cli_out_below_a_file(examples_dir, tmp_path, capsys):
+    (tmp_path / "outfile").write_text("")
+    assert main(["build", str(examples_dir), "-o", str(tmp_path / "outfile" / "sub")]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("regllm: error: ") and err.count("\n") == 1
+
+
 def test_cli_build_empty_dir_exits_nonzero(tmp_path, capsys):
     assert main(["build", str(tmp_path), "-o", str(tmp_path / "out")]) == 1
     assert "no provisions" in capsys.readouterr().err
