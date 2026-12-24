@@ -22,6 +22,7 @@ from regllm.export.base import (
     chat_messages,
     citation_note,
     flat_prompt,
+    jurisdiction_fields,
     prompt_messages,
     require_rows,
     split_file_names,
@@ -141,6 +142,7 @@ def mlflow_row(record) -> dict:
             "task": record.task,
             "regllm_id": record.id,
             **verdict_fields(record),
+            **jurisdiction_fields(record),
         },
     }
 
@@ -206,6 +208,7 @@ def write_pydantic_evals(ctx: ExportContext) -> None:
                 "task": r.task,
                 "regllm_id": r.id,
                 **verdict_fields(r),
+                **jurisdiction_fields(r),
             },
         }
         for r in recs

@@ -11,9 +11,11 @@ from regllm.checks import CheckFailure, CheckReport
 from regllm.cli import main
 from regllm.errors import EmptyOutputError
 from regllm.generate import TemplateConfig
+from regllm.generate.templates import TemplateGenerator
 from regllm.pipeline import BuildConfig, assign_splits, build
 from regllm.schema import read_provisions, read_records, write_jsonl
 from regllm.sources import LocalTextAdapter
+from tests.conftest import make_provision
 
 
 def test_build_examples_end_to_end(examples_dir, tmp_path):
@@ -446,3 +448,52 @@ def test_cli_rejects_bad_grounding_threshold(examples_dir, tmp_path, capsys, com
     target = [str(examples_dir), "-o", str(out)] if command == "build" else [str(out)]
     assert main([command, *target, "--grounding-threshold", spec]) == 1
     assert "grounding" in capsys.readouterr().err
+
+
+class _TwoJurisdictions:
+    name = "two-jurisdictions"
+
+    def provisions(self):
+        return [
+            make_provision(provision_id="FCA 1", jurisdiction="UK"),
+            make_provision(provision_id="FCA 2", jurisdiction="UK"),
+            make_provision(provision_id="ADGM 1", jurisdiction="AE"),
+        ]
+
+
+@pytest.fixture
+def pair_everything(monkeypatch):
+    """Compare neighbours across jurisdictions, which no built-in template does yet."""
+    monkeypatch.setattr(
+        "regllm.generate.templates._neighbour_pairs",
+        lambda provs: list(zip(provs, provs[1:], strict=False)),
+    )
+
+
+def test_build_maps_citations_to_jurisdictions_only_when_they_span_several(
+    pair_everything, tmp_path
+):
+    records = build([_TwoJurisdictions()], out_dir=tmp_path).records
+    (cross,) = [r for r in records if r.citations == ["FCA 2", "ADGM 1"]]
+    assert cross.metadata["citation_jurisdictions"] == {"FCA 2": "UK", "ADGM 1": "AE"}
+    others = [r for r in records if r is not cross]
+    assert ["FCA 1", "FCA 2"] in [r.citations for r in others]
+    assert all("citation_jurisdictions" not in r.metadata for r in others)
+    assert read_records(tmp_path / "records.jsonl") == records
+
+
+def test_build_never_overwrites_existing_citation_jurisdictions(pair_everything, monkeypatch):
+    own = {"FCA 2": "GB", "ADGM 1": "ADGM"}
+    generate = TemplateGenerator.generate
+
+    def already_mapped(self, provisions):
+        records = generate(self, provisions)
+        for record in records:
+            if record.citations == list(own):
+                record.metadata["citation_jurisdictions"] = dict(own)
+        return records
+
+    monkeypatch.setattr(TemplateGenerator, "generate", already_mapped)
+    records = build([_TwoJurisdictions()]).records
+    (cross,) = [r for r in records if r.citations == list(own)]
+    assert cross.metadata["citation_jurisdictions"] == own

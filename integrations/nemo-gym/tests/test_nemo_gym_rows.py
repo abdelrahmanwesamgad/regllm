@@ -160,3 +160,28 @@ def test_explicit_verdict_fields_in_installed_core(records_dir, tmp_path, script
             )
             == grade(record, answer).to_dict()
         )
+
+
+def test_cross_jurisdiction_rows_score_like_grade(records_dir, tmp_path, script):
+    from dataclasses import replace
+
+    install = script("nemo-gym/install.py", "regllm_nemo_install_jurisdictions")
+    install.install(records_dir, tmp_path, commit="abc123")
+    plain = next(r for r in load_split(records_dir, "all") if len(r.citations) == 2)
+    assert "citation_jurisdictions" not in install.gym_row(plain)
+    jurisdictions = dict(zip(plain.citations, ("UK", "AE"), strict=True))
+    record = replace(plain, metadata={"citation_jurisdictions": jurisdictions})
+    row = install.gym_row(record)
+    core = load_module((tmp_path / SERVER / "scoring_core.py").read_text())
+    for answer, citation in ((plain.citations[0], 0.0), (" and ".join(plain.citations), 1.0)):
+        got = core.score(
+            row["task_type"],
+            row["reference"],
+            row["citations"],
+            answer,
+            row.get("labels"),
+            row.get("expected_label"),
+            row["citation_jurisdictions"],
+        )
+        assert got == grade(record, answer).to_dict()
+        assert got["citation"] == citation

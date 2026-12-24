@@ -566,3 +566,144 @@ def test_new_label_rows_reach_every_exported_grader(records, tmp_path, gate, mon
         assert ("Expected label:" in prompt) == (r is explicit)
         if r is explicit:
             assert "Expected label: escalate" in prompt and "approve" in prompt
+
+
+def exported_scorers(target, out, monkeypatch):
+    """``[(row file rows, score(row, answer)), ...]`` for each grader a target writes."""
+
+    def rows(name):
+        return [json.loads(line) for line in (out / name).read_text("utf-8").splitlines()]
+
+    def module(name, module_name="regllm_generated"):
+        return load_module((out / name).read_text("utf-8"), module_name)
+
+    if target == "azure-foundry-rft":
+        grader = load_module(json.loads((out / "grader.json").read_text("utf-8"))["source"])
+        return [
+            (rows("validation.jsonl"), lambda row, a, m=m: m.grade({"output_text": a}, row))
+            for m in (grader, module("grader.py"))
+        ]
+    if target in ("trl-grpo", "snowflake"):
+        prefix = "" if target == "trl-grpo" else "cortex_training/"
+        data = rows(prefix + ("eval.jsonl" if target == "trl-grpo" else "grpo_validation.jsonl"))
+        # A dataset has one set of columns; rows without a column get None.
+        columns = {key for row in data for key in row}
+        reward = module(prefix + "reward.py").regllm_reward
+
+        def trl(row, answer):
+            # The scored row sits last in a batch with every other row.
+            batch = [r for r in data if r is not row] + [row]
+            kwargs = {key: [r.get(key) for r in batch] for key in columns}
+            return reward([answer] * len(batch), **kwargs)[-1]
+
+        return [(data, trl)]
+    if target == "mlflow":
+        score = module("mlflow_scorer.py").regllm_score
+        return [(rows("eval_mlflow.jsonl"), lambda row, a: score(a, row["expectations"]))]
+    if target == "pydantic-evals":
+        evaluator = module("regllm_pydantic_evals.py").RegllmScore()
+        cases = json.loads((out / "eval_dataset.json").read_text("utf-8"))["cases"]
+        return [
+            (
+                cases,
+                lambda case, a: evaluator.evaluate(
+                    SimpleNamespace(output=a, metadata=case["metadata"])
+                )["regllm_score"],
+            )
+        ]
+    if target == "vertex-gemini-rlft":
+        data = rows("validation.jsonl")
+        assert all(isinstance(v, str) for row in data for v in row["references"].values())
+        evaluate_ = module("reward.py").evaluate
+        reward_for = module("cloud_run/main.py").reward_for
+        return [
+            (data, evaluate_),
+            (data, lambda row, a: reward_for({"example": row, "response": a})["reward"]),
+        ]
+    if target in ("bedrock-rft", "bedrock-nova"):
+        # bedrock-nova writes the same Lambda, for rows in the bedrock-rft format.
+        source = out if target == "bedrock-rft" else out.parent / "bedrock-rft"
+        data = [
+            json.loads(x) for x in (source / "validation.jsonl").read_text("utf-8").splitlines()
+        ]
+        scoring = module("lambda_grader/regllm_scoring.py", "regllm_scoring")
+        monkeypatch.setitem(sys.modules, "regllm_scoring", scoring)
+        monkeypatch.setenv("JUDGE_MODEL_ID", "judge-model")
+        rlvr = module("lambda_grader/handler.py").lambda_handler
+        rlaif = module("lambda_grader/rlaif_handler.py").lambda_handler
+
+        def event(row, answer):
+            messages = [*row["messages"], {"role": "assistant", "content": answer}]
+            metadata = {"reference_answer": row["reference_answer"]}
+            return [{"id": row["id"], "messages": messages, "metadata": metadata}]
+
+        # An unparsable judge reply falls back to the deterministic score.
+        judge = FakeBedrock("unparsable")
+        return [
+            (data, lambda row, a: rlvr(event(row, a))[0]["aggregate_reward_score"]),
+            (data, lambda row, a: rlaif(event(row, a), client=judge)[0]["aggregate_reward_score"]),
+        ]
+    raise AssertionError(f"no parity check for the grader of target {target}")
+
+
+def test_cross_jurisdiction_records_score_the_same_in_every_exported_grader(
+    records, tmp_path, gate, monkeypatch
+):
+    monkeypatch.setitem(sys.modules, "pydantic_evals", None)
+    monkeypatch.setitem(sys.modules, "pydantic_evals.evaluators", None)
+    single = next(r for r in records if r.task == "compliance_check" and r.split == "eval")
+    jurisdictions = {"FCA COBS 4.2.1": "UK", "FCA COBS 4.5.2": "UK", "ADGM COBS 3.2.1": "AE"}
+    uk_only = "FCA COBS 4.2.1 and FCA COBS 4.5.2 require fair, clear communication."
+    both = uk_only + " ADGM COBS 3.2.1 agrees."
+
+    def cross(id, task, reference):
+        return Record(
+            id=id,
+            task=task,
+            messages=[{"role": "user", "content": "What must firms do in the UK and the UAE?"}],
+            reference=reference,
+            citations=list(jurisdictions),
+            provenance=dict.fromkeys(jurisdictions, "sha256:" + "0" * 64),
+            split="eval",
+            metadata={"citation_jurisdictions": jurisdictions},
+        )
+
+    data = [
+        single,
+        cross("cross-comparison", "comparison", both),
+        cross("cross-check", "compliance_check", "Yes. " + both),
+    ]
+    for r in data:
+        r.validate()
+    replies = [
+        both,
+        uk_only,
+        "Yes. " + both,
+        "Yes. " + uk_only,
+        "No. " + both,
+        "Yes. FCA COBS 4.2.1 and ADGM COBS 3.2.1",
+        single.reference,
+        "",
+    ]
+
+    core = load_module(scoring_core_source(gate))
+    targets = sorted(t.name for t in TARGETS.values() if t.has_grader)
+    for target in targets:
+        export(data, target, tmp_path / target, ignore_limits=True, verdict_gate=gate)
+    for target in targets:
+        for rows, score in exported_scorers(target, tmp_path / target, monkeypatch):
+            carries = ["citation_jurisdictions" in json.dumps(row) for row in rows]
+            assert carries == [False, True, True], target
+            for r, row in zip(data, rows, strict=True):
+                for answer in replies:
+                    expected = grade(r, answer, verdict_gate=gate)
+                    assert score(row, answer) == expected.score, (target, r.id, answer)
+                    report = evaluate([r], [{"id": r.id, "answer": answer}], verdict_gate=gate)
+                    assert report.overall["score"] == round(expected.score, 4)
+            for row in rows[1:]:
+                assert score(row, "Yes. " + uk_only) < score(row, "Yes. " + both), target
+    for r in data:
+        for answer in replies:
+            args = (r.task, r.reference, r.citations, answer)
+            got = core.score(*args, citation_jurisdictions=r.metadata.get("citation_jurisdictions"))
+            assert got == grade(r, answer, verdict_gate=gate).to_dict()

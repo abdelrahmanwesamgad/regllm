@@ -378,6 +378,21 @@ def _language_metadata(record: Record, cited: list[Provision]) -> None:
         record.metadata["translation"] = any(flags)
 
 
+def _jurisdiction_metadata(record: Record, cited: list[Provision]) -> None:
+    """Map each citation to its jurisdiction when the citations span two or more.
+
+    The grader then scores citation recall per jurisdiction. The key is left
+    unset for a single jurisdiction or when a cited provision is unknown, and an
+    existing ``metadata["citation_jurisdictions"]`` is never overwritten.
+    """
+    if "citation_jurisdictions" in record.metadata:
+        return
+    jurisdictions = {p.citation: p.jurisdiction for p in cited}
+    if len(set(jurisdictions.values())) < 2 or set(jurisdictions) != set(record.citations):
+        return
+    record.metadata["citation_jurisdictions"] = jurisdictions
+
+
 def _timestamp_metadata(record: Record, cited: list[Provision]) -> None:
     """Copy the cited provisions' date into ``metadata["timestamp"]``.
 
@@ -435,6 +450,7 @@ def build(
             by_id[c].position if c in by_id else "user-files" for c in r.citations
         )
         _language_metadata(r, cited)
+        _jurisdiction_metadata(r, cited)
         _timestamp_metadata(r, cited)
 
     overrides = config.grounding_thresholds

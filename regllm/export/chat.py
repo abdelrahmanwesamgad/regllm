@@ -23,6 +23,7 @@ from regllm.export.base import (
     Target,
     chat_messages,
     citation_note,
+    jurisdiction_fields,
     prompt_messages,
     require_rows,
     split_file_names,
@@ -149,6 +150,8 @@ def trl_grpo_row(record) -> dict:
         "regllm_id": record.id,
         "verdict_labels": record.metadata.get("labels", []),
         "expected_label": record.metadata.get("expected_label", ""),
+        # JSON-encoded: a dict column would get one Arrow field per citation in the dataset.
+        **{k: json.dumps(v) for k, v in jurisdiction_fields(record).items()},
     }
 
 
@@ -170,7 +173,8 @@ def write_trl_grpo(ctx: ExportContext) -> None:
 | `provenance.jsonl` | One line per row: file, line, citations, provenance hashes, source URLs |
 
 TRL passes the extra dataset columns to the reward function as keyword
-arguments; `regllm_reward` reads `reference`, `citations`, `task`, `verdict_labels` and `expected_label` and
+arguments; `regllm_reward` reads `reference`, `citations`, `task`, `verdict_labels` and `expected_label`
+(plus `citation_jurisdictions`, a JSON-encoded map on rows whose citations span jurisdictions) and
 returns the regllm score (0 to 1) for each completion. The same reward
 function works in other trainers that call TRL-style reward functions
 (Gemma cookbook GRPO, Snowflake Cortex Training, Databricks AI Runtime jobs).

@@ -10,7 +10,8 @@ copy against :func:`regllm.graders.grade` on real records.
 
 The generated module exposes one entry point::
 
-    score(task, reference, citations, answer, labels=None, expected_label=None) -> dict
+    score(task, reference, citations, answer, labels=None, expected_label=None,
+          citation_jurisdictions=None) -> dict
         # {"score", "citation", "grounding", "verdict"}
 
 Its ``VERDICT_GATE`` constant is the ``verdict_gate`` setting it passes to ``grade``.
@@ -39,11 +40,23 @@ _RECORD_SHIM = '''\
 class Record:
     """The record fields the scoring core reads."""
 
-    def __init__(self, task, reference, citations, labels=None, expected_label=None):
+    def __init__(
+        self,
+        task,
+        reference,
+        citations,
+        labels=None,
+        expected_label=None,
+        citation_jurisdictions=None,
+    ):
         self.task = task
         self.reference = reference or ""
         self.citations = citations
-        self.metadata = {"labels": labels, "expected_label": expected_label}
+        self.metadata = {
+            "labels": labels,
+            "expected_label": expected_label,
+            "citation_jurisdictions": citation_jurisdictions,
+        }
 '''
 
 _ENTRY = '''\
@@ -52,9 +65,19 @@ _ENTRY = '''\
 _regllm_grade = grade
 
 
-def score(task, reference, citations, answer, labels=None, expected_label=None):
+def score(
+    task,
+    reference,
+    citations,
+    answer,
+    labels=None,
+    expected_label=None,
+    citation_jurisdictions=None,
+):
     """Score ``answer`` exactly as ``regllm.graders.grade`` does; returns a dict."""
-    record = Record(task, reference, citations, labels, expected_label)
+    record = Record(
+        task, reference, citations, labels, expected_label, citation_jurisdictions
+    )
     return _regllm_grade(record, answer or "", verdict_gate=VERDICT_GATE).to_dict()
 # --- end of regllm scoring core ---
 '''
@@ -79,6 +102,7 @@ def scoring_core_source(verdict_gate: bool = False) -> str:
         graders.Grade,
         graders._norm_citation,
         graders._citation_list,
+        graders._citation_jurisdictions,
         graders.citation_score,
         graders.grounding_score,
         graders.verdict_score,

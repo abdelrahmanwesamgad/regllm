@@ -17,6 +17,7 @@ from regllm.export.base import (
     ExportContext,
     Target,
     citation_note,
+    jurisdiction_fields,
     non_system,
     require_rows,
     split_file_names,
@@ -83,6 +84,8 @@ def rlft_row(record) -> dict:
         row["references"].update(
             labels=json.dumps(labels["labels"]), expected_label=labels["expected_label"]
         )
+    # JSON-encoded, like citations: the references map holds strings only.
+    row["references"].update({k: json.dumps(v) for k, v in jurisdiction_fields(record).items()})
     return row
 
 

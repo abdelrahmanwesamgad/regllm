@@ -395,3 +395,25 @@ def test_provision_from_dict_still_rejects_unknown_fields(provision):
     data["decided_at"] = "2024-01-01"
     with pytest.raises(SchemaError, match="unknown field"):
         Provision.from_dict(data)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        {},
+        ["UK"],
+        "UK",
+        {"1 TEST 1.1": ""},
+        {"1 TEST 1.1": " "},
+        {"1 TEST 1.1": 1},
+        {"1 TEST 1.1": None},
+        {"1 TEST 1.1": "UK", "": "AE"},
+        {"1 TEST 1.2": "UK"},
+        {"1 TEST 1.1": "UK", "1 TEST 1.2": "AE"},
+    ],
+)
+def test_citation_jurisdictions_validation(provision, value):
+    make_record(provision, metadata={"citation_jurisdictions": {"1 TEST 1.1": "UK"}}).validate()
+    with pytest.raises(SchemaError, match="metadata.citation_jurisdictions must"):
+        make_record(provision, metadata={"citation_jurisdictions": value}).validate()

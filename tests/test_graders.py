@@ -173,3 +173,43 @@ def test_explicit_label_wrong_with_supporting_evidence():
     assert (gated.citation, gated.grounding, gated.verdict) == (plain.citation, plain.grounding, 0)
     record.task = "qa"
     assert verdict_score(record, "Escalate.") is None
+
+
+UK_UAE = {"FCA COBS 4.2.1": "UK", "FCA COBS 4.5.2": "UK", "ADGM COBS 3.2.1": "AE"}
+
+
+def _cross(jurisdictions=UK_UAE):
+    r = _rec("qa", "Firms must communicate fairly and clearly.", citations=tuple(UK_UAE))
+    r.metadata = {"citation_jurisdictions": jurisdictions}
+    return r
+
+
+def test_citing_only_the_uk_side_scores_lower_than_citing_uk_and_uae():
+    r = _cross()
+    one_side = grade(r, f"{r.reference} FCA COBS 4.2.1, FCA COBS 4.5.2")
+    both = grade(r, f"{r.reference} FCA COBS 4.2.1, FCA COBS 4.5.2, ADGM COBS 3.2.1")
+    assert (one_side.citation, both.citation) == (0.0, 1.0)
+    assert one_side.grounding == both.grounding == 1.0
+    assert (one_side.score, both.score) == (0.5, 1.0)
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ("FCA COBS 4.2.1 and FCA COBS 4.5.2", 0.0),  # not 2/3
+        ("ADGM COBS 3.2.1", 0.0),
+        ("FCA COBS 4.2.1 and ADGM COBS 3.2.1", 0.5),  # not 2/3, nor the mean 0.75
+        ("FCA COBS 4.2.1, FCA COBS 4.5.2 and ADGM COBS 3.2.1", 1.0),
+        ("", 0.0),
+    ],
+)
+def test_cross_jurisdiction_citation_score_is_the_minimum(answer, expected):
+    assert citation_score(_cross(), answer) == expected
+
+
+@pytest.mark.parametrize("jurisdictions", [None, {}, dict.fromkeys(UK_UAE, "UK")])
+def test_citation_score_without_a_second_jurisdiction_is_unchanged(jurisdictions):
+    r = _cross(jurisdictions)
+    assert citation_score(r, "FCA COBS 4.2.1 and FCA COBS 4.5.2") == 2 / 3
+    r.metadata = {}
+    assert citation_score(r, "FCA COBS 4.2.1 and FCA COBS 4.5.2") == 2 / 3

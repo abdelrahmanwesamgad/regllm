@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from regllm.errors import RegllmError
+from regllm.graders import _citation_jurisdictions
 from regllm.schema import Record
 
 EXPORT_SPLITS = ("train", "eval", "all")
@@ -163,6 +164,12 @@ def verdict_fields(record: Record) -> dict:
     if record.task != "compliance_check" or "labels" not in record.metadata:
         return {}
     return {key: record.metadata[key] for key in ("labels", "expected_label")}
+
+
+def jurisdiction_fields(record: Record) -> dict:
+    """``citation_jurisdictions`` for grader rows; empty unless citations span jurisdictions."""
+    jurisdictions = _citation_jurisdictions(record.metadata.get("citation_jurisdictions"))
+    return {"citation_jurisdictions": jurisdictions} if jurisdictions else {}
 
 
 def chat_messages(record: Record) -> list[dict[str, str]]:

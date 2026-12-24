@@ -34,7 +34,7 @@ as JSON Lines.
 | `split` | `train` or `eval`; assigned per provision by default, or by time order or group with `--split-by` (see [Splits](#splits)) |
 | `generator` | `template`, `llm:<model>`, `human` or `human:<role>` (see [Grounding thresholds](#grounding-thresholds)) |
 | `difficulty` | Optional integer 1 to 5 |
-| `metadata` | Template name and version, jurisdiction, regulator, source URLs, `position`, and `language` / `translation` when the cited provisions record them; `timestamp` when every cited provision has one (the latest, see [Splits](#splits)), plus any group fields used with `--split-by group:<field>` |
+| `metadata` | Template name and version, jurisdiction, regulator, source URLs, `position`, and `language` / `translation` when the cited provisions record them; `timestamp` when every cited provision has one (the latest, see [Splits](#splits)), `citation_jurisdictions` when the citations span jurisdictions (see [Citations across jurisdictions](#citations-across-jurisdictions)), plus any group fields used with `--split-by group:<field>` |
 | `schema_version` | Currently `1` |
 
 ### Explicit compliance verdicts
@@ -61,6 +61,36 @@ Exported deterministic graders carry the label fields through their platform
 formats. Preference exports can construct a rejected answer by changing the
 first label to the first different label in the list, preserving its lowercase,
 title-case or uppercase style. No pair is fabricated if there is no alternative.
+
+### Citations across jurisdictions
+
+When the provisions a record cites belong to two or more jurisdictions,
+`regllm build` maps every citation to its provision's jurisdiction:
+
+```json
+{"citation_jurisdictions": {"FCA COBS 4.2.1": "UK", "FCA COBS 4.5.2": "UK", "ADGM COBS 3.2.1": "AE"}}
+```
+
+**Rule:** for such a record the citation component is the **minimum** of the
+per-jurisdiction citation recall. Recall is the share of one jurisdiction's
+citations that the answer names. For the record above, an answer that names
+both UK provisions and not the UAE one scores 0 on citation, not 0.67; one that
+names one UK provision and the UAE one scores 0.5. The minimum is the
+conservative choice: a mean would hide that an answer covers only one side.
+The design note (#60) may revisit it.
+
+Records whose citations share one jurisdiction do not get the key, and their
+citation component is still the share of all citations that the answer names.
+
+You can set the key yourself on a hand-written record, and `regllm build` never
+overwrites it. It must be an object whose keys are exactly the record's
+citations and whose values are non-empty strings; use the same upper-case codes
+as a provision's `jurisdiction`, because values are compared as written. A map
+that names only one jurisdiction does not change the score. Without the key, a
+record is graded as a single-jurisdiction one.
+
+Exported deterministic graders apply the same rule. Their rows carry
+`citation_jurisdictions` only for records that span jurisdictions.
 
 ## Grounding thresholds
 

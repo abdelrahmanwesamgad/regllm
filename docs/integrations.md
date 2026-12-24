@@ -99,7 +99,9 @@ each generated grader against `regllm.graders.grade` on the example corpus.
 The score is in [0, 1]:
 
 - 0.4 for the verdict (compliance checks with Yes/No or explicit labels);
-- 0.3 for naming the citations;
+- 0.3 for naming the citations (when they span jurisdictions, the lowest share
+  named for any one jurisdiction; see
+  [record schema](schema.md#citations-across-jurisdictions));
 - 0.3 for grounding in the reference.
 
 Tasks without a verdict split the weight between citation and grounding.
@@ -108,6 +110,8 @@ Explicit-label grading reads the optional `labels` and `expected_label` metadata
 these in the grader rows, using a JSON-encoded label list for Vertex's string-valued
 references map and the `verdict_labels` column for TRL/Snowflake GRPO (avoiding
 Trainer's reserved `labels` column). Rows without explicit labels keep Yes/No grading.
+Rows whose citations span jurisdictions also carry `citation_jurisdictions`,
+JSON-encoded for Vertex and TRL/Snowflake GRPO; other rows omit it.
 
 By default an answer with the wrong verdict can still score up to 0.6. To score
 it 0 instead, pass `--verdict-gate` to `regllm export` and to `regllm eval`. A

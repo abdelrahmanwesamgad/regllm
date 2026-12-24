@@ -322,6 +322,22 @@ class Record:
                 raise SchemaError(
                     f"{where}: reference must open with metadata.expected_label {expected!r}"
                 )
+        if "citation_jurisdictions" in self.metadata:
+            jurisdictions = self.metadata["citation_jurisdictions"]
+            if not isinstance(jurisdictions, dict) or not all(
+                isinstance(text, str) and text.strip()
+                for item in jurisdictions.items()
+                for text in item
+            ):
+                raise SchemaError(
+                    f"{where}: metadata.citation_jurisdictions must map each citation to a "
+                    "non-empty jurisdiction string"
+                )
+            if set(jurisdictions) != set(self.citations):
+                raise SchemaError(
+                    f"{where}: metadata.citation_jurisdictions must name exactly the record's "
+                    "citations"
+                )
         missing = [c for c in self.citations if c not in self.provenance]
         if missing:
             raise SchemaError(f"{where}: no provenance hash for citation(s) {missing}")

@@ -62,7 +62,7 @@ def grade(sample, item):
     answer = sample.get("output_text") or ""
     result = score(
         item.get("task"), item.get("reference"), item.get("citations"), answer,
-        item.get("labels"), item.get("expected_label"),
+        item.get("labels"), item.get("expected_label"), item.get("citation_jurisdictions"),
     )
     return float(result["score"])
 """,
@@ -114,10 +114,11 @@ def regllm_reward(completions, **kwargs):
     tasks = kwargs.get("task") or ["qa"] * len(completions)
     labels = kwargs.get("verdict_labels") or [None] * len(completions)
     expected = kwargs.get("expected_label") or [None] * len(completions)
+    jurisdictions = kwargs.get("citation_jurisdictions") or [None] * len(completions)
     return [
-        float(score(task, ref, cits, _completion_text(c), labs, label)["score"])
-        for c, ref, cits, task, labs, label in zip(
-            completions, references, citations, tasks, labels, expected
+        float(score(task, ref, cits, _completion_text(c), labs, label, jurs)["score"])
+        for c, ref, cits, task, labs, label, jurs in zip(
+            completions, references, citations, tasks, labels, expected, jurisdictions
         )
     ]
 ''',
@@ -176,6 +177,7 @@ def regllm_score(outputs, expectations):
         _output_text(outputs),
         expectations.get("labels"),
         expectations.get("expected_label"),
+        expectations.get("citation_jurisdictions"),
     )
     return float(result["score"])
 ''',
@@ -226,6 +228,7 @@ class RegllmScore(Evaluator):
             _output_text(ctx.output),
             metadata.get("labels"),
             metadata.get("expected_label"),
+            metadata.get("citation_jurisdictions"),
         )
         metrics = {
             "regllm_score": float(result["score"]),
@@ -295,7 +298,7 @@ def regllm_rewards(sample):
     ref = _reference(sample)
     result = score(
         ref.get("task"), ref.get("reference"), ref.get("citations"), _answer(sample),
-        ref.get("labels"), ref.get("expected_label"),
+        ref.get("labels"), ref.get("expected_label"), ref.get("citation_jurisdictions"),
     )
     return result
 """
@@ -465,6 +468,7 @@ def evaluate(example, response):
         _response_text(response),
         _citations(refs.get("labels")),
         refs.get("expected_label"),
+        refs.get("citation_jurisdictions"),
     )
     return float(result["score"])
 '''

@@ -21,6 +21,7 @@ from regllm.export.base import (
     Target,
     chat_messages,
     citation_note,
+    jurisdiction_fields,
     prompt_messages,
     require_rows,
     split_file_names,
@@ -138,6 +139,7 @@ def rft_row(record) -> dict:
         "expected_label": "",
         **verdict,
         "verdict_context": context,
+        **jurisdiction_fields(record),
     }
 
 
