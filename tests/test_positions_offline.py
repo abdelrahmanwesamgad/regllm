@@ -62,6 +62,7 @@ def test_every_source_declares_a_position():
         "jp-egov": "ships",
         "jp-fsa": "ships",
         "jp-jlt": "user-files",
+        "au-frl": "ships",
         "uae-federal": "user-files",
         "cbuae": "user-files",
         "uae-cma": "fetch-for-user",
@@ -199,6 +200,7 @@ def test_offline_client_refuses_every_request(monkeypatch):
         ("eurlex", SourceOptions(celex=["DORA"])),
         ("uk-legislation", SourceOptions(url=["https://www.legislation.gov.uk/ukpga/2000/8"])),
         ("sg-statutes", SourceOptions(act="SFA2001")),
+        ("au-frl", SourceOptions(select=["C2004A00818"])),
     ],
 )
 def test_offline_network_source_needs_local_files(name, options):

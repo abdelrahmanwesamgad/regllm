@@ -186,8 +186,8 @@ here only as targets regllm writes files for. Details and steps:
 ## Jurisdictions
 
 regllm reads regulation from the United States, the European Union, the
-United Kingdom, Singapore, India, Brazil, Japan, the United Arab Emirates and
-Saudi Arabia. For each source it follows the source's own terms. Some sources
+United Kingdom, Singapore, India, Brazil, Japan, Australia, the United Arab
+Emirates and Saudi Arabia. For each source it follows the source's own terms. Some sources
 it may fetch. For others it never connects to the site, and reads only copies
 you have obtained yourself.
 
@@ -200,6 +200,7 @@ you have obtained yourself.
 | India | India Code, for your own use | SEBI, RBI, IFSCA |
 | Brazil | Planalto, Banco Central do Brasil | CVM (the text may be shared) |
 | Japan | e-Gov law search | FSA (the text may be shared), Japanese Law Translation |
+| Australia | Federal Register of Legislation (tested on Commonwealth Acts; other instruments not yet) | |
 | United Arab Emirates | UAE Capital Market Authority and VARA, for your own use | Federal laws, Central Bank of the UAE, DFSA, DIFC, ADGM |
 | Saudi Arabia | Capital Market Authority, for your own use | Bureau of Experts laws, SAMA |
 
@@ -213,30 +214,26 @@ should stay inside your firm. This is our reading of each source's terms, not
 legal advice: see [docs/legal-positions.md](docs/legal-positions.md) and
 [docs/sources.md](docs/sources.md).
 
-### Planned: South Korea, Australia and New Zealand
+### Planned: South Korea and New Zealand
 
-These three are on the roadmap. They are **not supported yet**: regllm has no
+These two are on the roadmap. They are **not supported yet**: regllm has no
 source for them today. The table shows what we plan, based on our reading of
 each source's terms in December 2026. Each one has an open issue for its
-source: South Korea (#165), Australia (#164) and New Zealand (#166).
+source: South Korea (#165) and New Zealand (#166).
 
 | Jurisdiction | regllm would fetch | Read only from your own copies |
 | --- | --- | --- |
 | South Korea (planned) | Laws and Financial Services Commission rules from the Korean law portal (law.go.kr), in Korean, using your own free Open API key | Financial Supervisory Service material, English translations (unofficial) |
-| Australia (planned) | Federal Register of Legislation, and APRA and ASIC documents that are openly licensed | Other ASIC material |
 | New Zealand (planned) | New Zealand legislation, through the official legislation API with your own free key | Reserve Bank of New Zealand and Financial Markets Authority material |
 
-In Korea and Australia the words of the law itself may be shared. For New
+In Korea the words of the law itself may be shared. For New
 Zealand we expect the same, but have not yet read the terms first-hand.
 Korea's Korean text is the official one; English versions are for reference
 only.
 
-Australia can already be reached in a small way through the `lexcore` source:
-lexcore pins one part of the Corporations Act (section 911A, the need for a
-financial services licence). regllm reads it, but keeps it inside your firm
-until the Australian licence (CC BY 4.0) is added to
-[docs/legal-positions.md](docs/legal-positions.md) as a source that may be
-shared.
+For Australia, documents published only on the APRA and ASIC websites, such as
+ASIC regulatory guides, are not supported yet. Their terms are in
+[docs/legal-positions.md](docs/legal-positions.md).
 
 ## For architects
 

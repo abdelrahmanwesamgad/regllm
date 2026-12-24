@@ -63,6 +63,11 @@ sources (--source NAME), with their redistribution position (docs/legal-position
                   title (金融商品取引法); optional --articles 24,27-2.
   jp-fsa          ships. FSA notices/guidelines from --path files you saved.
   jp-jlt          user-files. Japanese Law Translation (unofficial) from --path.
+ Australia
+  au-frl          ships. Federal Register of Legislation, CC BY 4.0, one provision
+                  per section. --select C2004A00818 (the title id in the register's
+                  URLs, repeatable); optional --date YYYY-MM-DD for the compilation
+                  in force that day (default: the latest).
  lexcore pinned corpus
   lexcore         lexcore's verbatim corpus from --path (a checkout or its corpus/
                   folder); local files only. ships or user-files per licence.
@@ -104,6 +109,7 @@ examples:
   regllm build --offline --source fca --path my-handbook-export/ -o out/
   regllm fetch --source jp-egov --act FIEA --articles 24 -o corpus/
   regllm fetch --source br-bcb --act "Resolução BCB 1" -o corpus/
+  regllm fetch --source au-frl --select C2004A00818 -o corpus/
   regllm build --source uae-federal --path aml-law/ --law-text-ships -o out/
 """
 
@@ -129,9 +135,10 @@ def _add_source_args(p: argparse.ArgumentParser, required: bool, plugins: dict[s
         action="append",
         default=[],
         metavar="SPEC",
-        help="ecfr: title=N,part=P[,section=S][,regulator=NAME] (repeatable)",
+        help="ecfr: title=N,part=P[,section=S][,regulator=NAME]; au-frl: title id "
+        "C2004A00818 (repeatable)",
     )
-    g.add_argument("--date", default=None, help="ecfr: point-in-time date YYYY-MM-DD")
+    g.add_argument("--date", default=None, help="ecfr, au-frl: point-in-time date YYYY-MM-DD")
     g.add_argument(
         "--celex",
         action="append",

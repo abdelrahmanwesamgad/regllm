@@ -6,6 +6,7 @@ All notable changes to this project are recorded here.
 
 ### Added
 
+- `--source au-frl` fetches Australian Commonwealth law from the Federal Register of Legislation (`--select C2004A00818`, optional `--date` for the compilation in force that day), one provision per section, cited like `Corporations Act 2001 (Cth) s 911A`. Its position is `ships` with the register's prescribed CC BY 4.0 attribution. `CC-BY-4.0` is now a shipping licence, so documents the `lexcore` source reads under it ship too (#164).
 - When a record's citations span two or more jurisdictions, the citation score is the minimum of the per-jurisdiction citation recall, so an answer that cites only one side no longer scores well. `regllm build` marks such records with `metadata["citation_jurisdictions"]`, hand-written records may set it, and every exported grader applies the same rule. Scores and exported rows of single-jurisdiction records are unchanged (#66).
 - `regllm build --records-from DIR` imports finished JSONL records through corpus checks, position labelling and split assignment, with input origin metadata. Python callers can provide a `RecordSource` instead of running generators (#78).
 - Records can be labelled as human-written with `generator: human` or `human:<role>`. The grounding threshold is set per generator kind with `--grounding-threshold KIND=SHARE` on `build` and `validate`, or `BuildConfig.grounding_thresholds`; `human` defaults to 0 (no minimum), `template` (0.6) and `llm` (0.3) are unchanged, and the build summary prints the thresholds used (#82).
@@ -16,7 +17,7 @@ All notable changes to this project are recorded here.
 - The README quickstart includes the uv install and `git clone` steps, and explains why the sample answers score 0.497 (#171).
 - Compliance-check grading can score a wrong Yes/No verdict as 0 with `--verdict-gate` (#174).
 - The README documents the `regllm build` options `--templates`, `--closed-book`, `--eval-fraction` and `--max-items`, and that the train/eval split is per provision (#158).
-- South Korea, Australia and New Zealand are on the jurisdiction roadmap as Planned (not supported): README.md and docs/legal-positions.md set out what regllm would fetch, what it would read only from your copies, and the legal basis for each source (#164, #165, #166).
+- South Korea and New Zealand, and the APRA and ASIC websites, are on the jurisdiction roadmap as Planned (not supported): README.md and docs/legal-positions.md set out what regllm would fetch, what it would read only from your copies, and the legal basis for each source (#164, #165, #166).
 
 ### Fixed
 
