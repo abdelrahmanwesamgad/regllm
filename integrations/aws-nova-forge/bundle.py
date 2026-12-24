@@ -32,10 +32,12 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from regllm.environments import load_split, record_to_row
+from regllm.errors import RegllmError
 from regllm.schema import Record, write_jsonl
 
 ENV_ID = "regllm-env"
@@ -133,11 +135,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="root of your sample-nova-multi-turn-rl-infra checkout (or any directory)",
     )
     args = parser.parse_args(argv)
-    env_dir = bundle(args.records, args.dest)
-    print(f"environment: {env_dir}")
-    print(f"training data: {Path(args.dest) / 'training-data.jsonl'}")
-    print(f"eval data: {Path(args.dest) / 'eval-data.jsonl'}")
-    print(f'next: set use_custom_env "true" and custom_env_id "{ENV_ID}" in cdk.json')
+    try:
+        env_dir = bundle(args.records, args.dest)
+        print(f"environment: {env_dir}")
+        print(f"training data: {Path(args.dest) / 'training-data.jsonl'}")
+        print(f"eval data: {Path(args.dest) / 'eval-data.jsonl'}")
+        print(f'next: set use_custom_env "true" and custom_env_id "{ENV_ID}" in cdk.json')
+    except (RegllmError, ValueError, OSError) as exc:
+        print(f"{parser.prog}: error: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 

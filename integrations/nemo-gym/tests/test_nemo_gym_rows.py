@@ -160,3 +160,13 @@ def test_explicit_verdict_fields_in_installed_core(records_dir, tmp_path, script
             )
             == grade(record, answer).to_dict()
         )
+
+
+def test_install_reports_missing_records_in_one_line(tmp_path, script, capsys):
+    install = script("nemo-gym/install.py", "regllm_nemo_install_missing")
+    gym_dir = tmp_path / "gym"
+    assert install.main([str(tmp_path / "missing"), "--gym-dir", str(gym_dir)]) == 1
+    err = capsys.readouterr().err
+    assert "error: records file not found" in err
+    assert err.count("\n") == 1
+    assert not gym_dir.exists()

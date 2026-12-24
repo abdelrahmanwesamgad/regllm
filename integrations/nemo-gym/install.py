@@ -31,11 +31,13 @@ import argparse
 import json
 import shutil
 import subprocess
+import sys
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
 from regllm.environments import load_split
+from regllm.errors import RegllmError
 from regllm.export.base import verdict_fields
 from regllm.export.scoring_source import scoring_core_source
 from regllm.schema import Record
@@ -192,9 +194,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="use Gym's Apache-2.0 SPDX header (for the upstream contribution)",
     )
     args = parser.parse_args(argv)
-    counts = install(args.records, args.gym_dir, nvidia_header=args.nvidia_header)
-    for name, n in counts.items():
-        print(f"{SERVER / 'data' / name}: {n}")
+    try:
+        counts = install(args.records, args.gym_dir, nvidia_header=args.nvidia_header)
+        for name, n in counts.items():
+            print(f"{SERVER / 'data' / name}: {n}")
+    except (RegllmError, ValueError, OSError) as exc:
+        print(f"{parser.prog}: error: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 

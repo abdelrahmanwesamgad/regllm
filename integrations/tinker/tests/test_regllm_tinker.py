@@ -67,3 +67,12 @@ def test_rubric_uses_explicit_label_not_reference_prefix(records_dir):
     verdict = rubric_items(labelled)[0]["rubric_str"]
     assert '"escalate"' in verdict
     assert "exact first word" in verdict
+
+
+def test_export_reports_missing_records_in_one_line(tmp_path, capsys):
+    out = tmp_path / "out"
+    assert cli_main(["export", str(tmp_path / "missing"), "-o", str(out)]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("regllm-tinker: error: records file not found")
+    assert err.count("\n") == 1
+    assert not out.exists()
