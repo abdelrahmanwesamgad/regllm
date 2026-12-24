@@ -287,3 +287,50 @@ def test_exclude_skips_excluded_folder_only(tmp_path):
 
     provs = list(LocalTextAdapter(tmp_path, exclude=[excluded]).provisions())
     assert [p.provision_id for p in provs] == ["X 1", "X 2"]
+
+
+def _front_matter_ref(target, provision_id="Example Rule 1"):
+    fields = make_provision(provision_id=provision_id).to_dict()
+    del fields["text"]
+    fields["text_ref"] = target
+    # JSON objects are valid YAML, so this is a front-matter block.
+    return f"---\n{json.dumps(fields)}\n---\n"
+
+
+@pytest.mark.parametrize(
+    ("source", "target"),
+    [("a.md", "body.txt"), ("z.md", "a.txt"), ("a.txt", "body.md")],
+)
+def test_front_matter_text_ref_target_is_not_a_provision(tmp_path, source, target):
+    body = "A firm must keep records for five years."
+    (tmp_path / source).write_text(_front_matter_ref(target), encoding="utf-8")
+    (tmp_path / target).write_text(body + "\n", encoding="utf-8")
+    (provision,) = LocalTextAdapter(tmp_path).provisions()
+    assert provision.provision_id == "Example Rule 1"
+    assert provision.text == body
+
+
+def test_front_matter_text_ref_target_may_start_with_a_rule_line(tmp_path):
+    body = "---\nA firm must keep records for five years."
+    (tmp_path / "z.md").write_text(_front_matter_ref("a.txt"), encoding="utf-8")
+    (tmp_path / "a.txt").write_text(body + "\n", encoding="utf-8")
+    (provision,) = LocalTextAdapter(tmp_path).provisions()
+    assert provision.text == body
+
+
+def test_front_matter_text_ref_cannot_escape_root(tmp_path):
+    root = tmp_path / "corpus"
+    root.mkdir()
+    (tmp_path / "secret.txt").write_text("secret", encoding="utf-8")
+    (root / "a.md").write_text(_front_matter_ref("../secret.txt"), encoding="utf-8")
+    with pytest.raises(SourceError, match="points outside"):
+        list(LocalTextAdapter(root).provisions())
+
+
+@pytest.mark.parametrize("files", [{"a.md": "a.md"}, {"a.md": "b.md", "b.md": "a.md"}])
+def test_front_matter_text_ref_loop_is_an_error(tmp_path, files):
+    # Skipped as a target, a file that also gives a text_ref would drop its own provision.
+    for name, ref in files.items():
+        (tmp_path / name).write_text(_front_matter_ref(ref), encoding="utf-8")
+    with pytest.raises(SourceError, match="gives a text_ref itself"):
+        list(LocalTextAdapter(tmp_path).provisions())

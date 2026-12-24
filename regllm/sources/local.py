@@ -7,9 +7,9 @@ Supported files (searched recursively, in sorted order):
 * ``*.json`` holding one provision object or a list of them.
 * ``*.jsonl`` with one provision object per line.
 
-In JSON input a provision may give ``text_ref`` instead of ``text``; it is
-resolved relative to the file that references it and must stay inside the
-source directory. Fields missing from a file can be supplied through
+In JSON input or front matter a provision may give ``text_ref`` instead of
+``text``; it is resolved relative to the file that references it and must stay
+inside the source directory. Fields missing from a file can be supplied through
 ``defaults`` (for example ``{"jurisdiction": "US"}``).
 """
 
@@ -59,23 +59,39 @@ class LocalTextAdapter:
             if any(resolved.is_relative_to(folder) for folder in self.exclude):
                 continue
             files.append(p)
-        # Parse JSON first so files used as text_ref targets are not read as
-        # provisions in their own right.
+        # Parse everything before yielding so files used as text_ref targets are
+        # not read as provisions in their own right.
         parsed: dict[Path, list[Provision]] = {}
         referenced: set[Path] = set()
         for path in files:
             if path.suffix.lower() in JSON_SUFFIXES:
                 parsed[path] = list(self._from_json_file(path, referenced))
+        # A target can be parsed before the file referencing it, so hold errors
+        # until every text_ref is known.
+        failed: dict[Path, SourceError] = {}
+        referrers: set[Path] = set()
+        for path in files:
+            if path.suffix.lower() in TEXT_SUFFIXES:
+                before = set(referenced)
+                try:
+                    parsed[path] = [self._from_text_file(path, referenced)]
+                except SourceError as exc:
+                    failed[path] = exc
+                if referenced - before:
+                    referrers.add(path.resolve())
+        # A file that both gives a text_ref and is one would be skipped as a
+        # target, so its own provision would be lost without a word.
+        if loops := sorted(referenced & referrers):
+            raise SourceError(
+                f"{loops[0]}: is the text_ref of a provision and gives a text_ref itself"
+            )
         seen: dict[str, Path] = {}
         for path in files:
-            suffix = path.suffix.lower()
-            if suffix in TEXT_SUFFIXES and path.resolve() not in referenced:
-                items = [self._from_text_file(path)]
-            elif path in parsed:
-                items = parsed[path]
-            else:
+            if path.suffix.lower() in TEXT_SUFFIXES and path.resolve() in referenced:
                 continue
-            for prov in items:
+            if path in failed:
+                raise failed[path]
+            for prov in parsed.get(path, []):
                 if prov.provision_id in seen:
                     raise SourceError(
                         f"duplicate provision_id {prov.provision_id!r} in {path} "
@@ -114,7 +130,7 @@ class LocalTextAdapter:
             raise SourceError(f"{path}: text_ref {ref!r} not found")
         return target
 
-    def _from_text_file(self, path: Path) -> Provision:
+    def _from_text_file(self, path: Path, referenced: set[Path]) -> Provision:
         raw = path.read_text(encoding="utf-8-sig")
         meta: dict[str, Any] = {}
         body = raw
@@ -142,7 +158,7 @@ class LocalTextAdapter:
                 )
             if front_matter_text is None or isinstance(front_matter_text, str):
                 meta["text"] = body_text
-        return self._build(meta, path)
+        return self._build(meta, path, referenced)
 
     def _from_json_file(self, path: Path, referenced: set[Path]) -> Iterator[Provision]:
         text = path.read_text(encoding="utf-8-sig")
