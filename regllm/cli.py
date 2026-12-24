@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from regllm import __version__
-from regllm.checks import run_checks
+from regllm.checks import GROUNDING_THRESHOLD, run_checks
 from regllm.errors import EmptyOutputError, RegllmError
 from regllm.evaluate import evaluate
 from regllm.export import ALIASES, TARGETS, export
@@ -229,6 +229,35 @@ def _warn_position(records: list[Record], action: str) -> None:
         )
 
 
+def _add_grounding_arg(p: argparse.ArgumentParser) -> None:
+    defaults = ", ".join(f"{kind}={value:g}" for kind, value in GROUNDING_THRESHOLD.items())
+    p.add_argument(
+        "--grounding-threshold",
+        action="append",
+        default=[],
+        metavar="KIND=SHARE",
+        help="minimum share (0 to 1) of answer words found in the cited text, per generator "
+        f"kind; repeatable (defaults: {defaults}; 0 means no minimum)",
+    )
+
+
+def _grounding_thresholds(specs: Sequence[str]) -> dict[str, float]:
+    thresholds: dict[str, float] = {}
+    for spec in specs:
+        kind, _, value = spec.partition("=")
+        try:
+            thresholds[kind.strip()] = float(value)
+        except ValueError:
+            raise ValueError(
+                f"--grounding-threshold must be KIND=SHARE, for example human=0.1; got {spec!r}"
+            ) from None
+    return thresholds
+
+
+def _format_thresholds(thresholds: dict[str, float]) -> str:
+    return ", ".join(f"{kind} {value:g}" for kind, value in thresholds.items())
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="regllm",
@@ -329,6 +358,8 @@ def _parser() -> argparse.ArgumentParser:
         "default: fail only if no model records are kept. Usable records are always written",
     )
 
+    _add_grounding_arg(b)
+
     v = sub.add_parser("validate", help="run schema and heuristic checks on a records file")
     v.add_argument("records", type=Path, help="records JSONL file or build output directory")
     v.add_argument(
@@ -339,6 +370,8 @@ def _parser() -> argparse.ArgumentParser:
         "and provenance against "
         "(default: provisions.jsonl next to the records file, if present)",
     )
+
+    _add_grounding_arg(v)
 
     s = sub.add_parser("stats", help="summarise a records file")
     s.add_argument("records", type=Path, help="records JSONL file or build output directory")
@@ -415,6 +448,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
         split_at=args.split_at,
         llm_model=args.llm_model,
         llm_max_failures=args.llm_max_failures,
+        grounding_thresholds=_grounding_thresholds(args.grounding_threshold),
     )
     adapters: list[SourceAdapter] = [
         LocalTextAdapter(src, exclude=[args.out]) for src in args.sources
@@ -432,6 +466,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
         f"records:    {len(result.records)} kept, {len(result.report.failed)} rejected "
         f"(train {splits.get('train', 0)}, eval {splits.get('eval', 0)})"
     )
+    print(f"grounding:  {_format_thresholds(result.report.grounding_thresholds)}")
     if result.llm_report is not None:
         print(result.llm_report.summary())
     print(f"written to: {result.out_dir}")
@@ -485,7 +520,9 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     provisions = read_provisions(prov_path) if prov_path.is_file() else []
     if args.provisions and not provisions:
         raise RegllmError(f"no provisions read from {prov_path}")
-    report = run_checks(records, provisions)
+    report = run_checks(
+        records, provisions, grounding_thresholds=_grounding_thresholds(args.grounding_threshold)
+    )
     for record, fails in report.failed:
         for f in fails:
             print(f"FAIL {record.id} [{f.check}] {f.detail}", file=sys.stderr)

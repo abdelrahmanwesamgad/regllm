@@ -32,7 +32,7 @@ as JSON Lines.
 | `citations` | Provision ids the record is grounded in (at least one) |
 | `provenance` | `provision_id -> sha256:<hex>` of the [provision text](#provision-hashes) after Unicode NFC and whitespace normalization |
 | `split` | `train` or `eval`; assigned per provision by default, or by time order or group with `--split-by` (see [Splits](#splits)) |
-| `generator` | `template` or `llm:<model>` |
+| `generator` | `template`, `llm:<model>`, `human` or `human:<role>` (see [Grounding thresholds](#grounding-thresholds)) |
 | `difficulty` | Optional integer 1 to 5 |
 | `metadata` | Template name and version, jurisdiction, regulator, source URLs, `position`, and `language` / `translation` when the cited provisions record them; `timestamp` when every cited provision has one (the latest, see [Splits](#splits)), plus any group fields used with `--split-by group:<field>` |
 | `schema_version` | Currently `1` |
@@ -61,6 +61,39 @@ Exported deterministic graders carry the label fields through their platform
 formats. Preference exports can construct a rejected answer by changing the
 first label to the first different label in the list, preserving its lowercase,
 title-case or uppercase style. No pair is fabricated if there is no alternative.
+
+## Grounding thresholds
+
+The grounding check requires a minimum share of the reference answer's words to
+appear in the cited source text. (Citation words, title words and a few common
+words are not counted.) The minimum depends on the kind of `generator`:
+
+| Kind | `generator` | Default |
+| --- | --- | --- |
+| `template` | `template` | `0.6` |
+| `llm` | `llm:<model>` | `0.3` |
+| `human` | `human`, `human:<role>` | `0` (no minimum) |
+
+`human` marks an answer a person wrote, such as a reviewer's rationale.
+`<role>` is free text that must not be blank, for example `human:reviewer`. The
+default is `0` because such answers often name figures and facts of a case that
+the statute does not hold, so word overlap says little about their quality. The
+other checks still apply. Nothing verifies that a record labelled `human` was
+written by a person, so label only answers that were.
+
+`regllm build` and `regllm validate` take `--grounding-threshold KIND=SHARE`
+(repeatable, `0` to `1`), and Python callers set
+`BuildConfig(grounding_thresholds={"human": 0.1})`. Kinds you do not name keep
+their default. The build summary prints the thresholds used, and
+`BuildResult.report.grounding_thresholds` holds them.
+
+`regllm build` generates only `template` and `llm` records; `human` records are
+written by you and checked with `regllm validate`. Thresholds are not stored in
+the records, so pass the same flags to `validate` that you passed to `build`:
+
+```bash
+regllm validate my-records.jsonl --provisions out --grounding-threshold human=0.1
+```
 
 ## Splits
 

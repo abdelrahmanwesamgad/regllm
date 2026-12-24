@@ -1,16 +1,18 @@
 import json
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
+import regllm.generate.llm as llm
 import regllm.pipeline as pipeline
 from regllm.checks import CheckFailure, CheckReport
 from regllm.cli import main
 from regllm.errors import EmptyOutputError
 from regllm.generate import TemplateConfig
 from regllm.pipeline import BuildConfig, assign_splits, build
-from regllm.schema import read_provisions, read_records
+from regllm.schema import read_provisions, read_records, write_jsonl
 from regllm.sources import LocalTextAdapter
 
 
@@ -396,3 +398,51 @@ def test_cli_export_allows_separate_directory(examples_dir, tmp_path, use_subdir
     assert (out / "train.jsonl").is_file()
     assert (built / "records.jsonl").is_file()
     assert (built / "provisions.jsonl").is_file()
+
+
+def test_build_config_grounding_thresholds_apply_and_are_reported(examples_dir, monkeypatch):
+    answer = json.dumps({"question": "What should the firm do?", "answer": "Purple cats chase."})
+
+    def completion(**kwargs):
+        message = SimpleNamespace(content=answer, refusal=None)
+        return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason="stop")])
+
+    monkeypatch.setattr(llm, "_litellm_completion", lambda: completion)
+
+    default = build([LocalTextAdapter(examples_dir)], BuildConfig(llm_model="m"))
+    assert default.report.grounding_thresholds == {"template": 0.6, "llm": 0.3, "human": 0.0}
+    assert default.report.failure_counts()["grounded"] == len(default.provisions)
+
+    config = BuildConfig(llm_model="m", grounding_thresholds={"llm": 0})
+    relaxed = build([LocalTextAdapter(examples_dir)], config)
+    assert relaxed.report.grounding_thresholds == {"template": 0.6, "llm": 0.0, "human": 0.0}
+    assert not relaxed.report.failed
+
+
+def test_cli_grounding_threshold_applies_and_is_reported(examples_dir, tmp_path, capsys):
+    out = tmp_path / "out"
+    flags = ["--grounding-threshold", "human=0.5", "--grounding-threshold", "llm=0.4"]
+    assert main(["build", str(examples_dir), "-o", str(out), *flags]) == 0
+    assert "grounding:  template 0.6, llm 0.4, human 0.5\n" in capsys.readouterr().out
+
+    path = out / "records.jsonl"
+    record = read_records(path)[0]
+    record.generator = "human:reviewer"
+    record.reference = "Approved because volatility exceeded quarterly capital targets."
+    write_jsonl(path, [record])
+
+    assert main(["validate", str(out)]) == 0
+    capsys.readouterr()
+    assert main(["validate", str(out), "--grounding-threshold", "human=0.5"]) == 1
+    assert "need 50%" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["build", "validate"])
+@pytest.mark.parametrize("spec", ["human", "human=high", "human=1.5", "human=nan", "robot=0.5"])
+def test_cli_rejects_bad_grounding_threshold(examples_dir, tmp_path, capsys, command, spec):
+    out = tmp_path / "out"
+    assert main(["build", str(examples_dir), "-o", str(out)]) == 0
+    capsys.readouterr()
+    target = [str(examples_dir), "-o", str(out)] if command == "build" else [str(out)]
+    assert main([command, *target, "--grounding-threshold", spec]) == 1
+    assert "grounding" in capsys.readouterr().err

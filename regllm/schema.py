@@ -267,10 +267,13 @@ class Record:
         if self.split not in SPLITS:
             raise SchemaError(f"{where}: split must be one of {SPLITS}, got {self.split!r}")
         if not (
-            self.generator == "template"
+            self.generator in ("template", "human")
             or (self.generator.startswith("llm:") and len(self.generator) > 4)
+            or (self.generator.startswith("human:") and self.generator[6:].strip())
         ):
-            raise SchemaError(f"{where}: generator must be 'template' or 'llm:<model>'")
+            raise SchemaError(
+                f"{where}: generator must be 'template', 'llm:<model>', 'human' or 'human:<role>'"
+            )
         if not isinstance(self.messages, list) or not self.messages:
             raise SchemaError(f"{where}: messages must be a non-empty list")
         for msg in self.messages:

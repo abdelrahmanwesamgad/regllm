@@ -21,6 +21,7 @@ def test_readme_documents_build_options():
         "--max-items",
         "--split-by",
         "--split-at",
+        "--grounding-threshold",
     }
 
     assert expected <= build_options

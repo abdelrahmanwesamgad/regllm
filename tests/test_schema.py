@@ -84,6 +84,11 @@ def test_record_requires_provenance_for_each_citation(provision):
         ("split", "dev"),
         ("generator", "gpt"),
         ("generator", "llm:"),
+        ("generator", "human:"),
+        ("generator", "human: "),
+        ("generator", "humanoid"),
+        ("generator", "Human"),
+        ("generator", "template:x"),
         ("difficulty", 9),
         ("schema_version", True),
         ("schema_version", 1.0),
@@ -130,6 +135,11 @@ def test_record_rejects_string_citation_even_when_it_matches_provenance(provisio
 
 def test_llm_generator_name_accepted(provision):
     make_record(provision, generator="llm:some-model").validate()
+
+
+@pytest.mark.parametrize("generator", ["human", "human:reviewer"])
+def test_human_generator_accepted(provision, generator):
+    make_record(provision, generator=generator).validate()
 
 
 def test_provision_needs_text_or_ref():

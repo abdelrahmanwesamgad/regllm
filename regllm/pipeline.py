@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from regllm.checks import CheckReport, run_checks
+from regllm.checks import CheckReport, resolve_grounding_thresholds, run_checks
 from regllm.errors import EmptyOutputError, SourceError
 from regllm.generate.templates import TemplateConfig, TemplateGenerator
 from regllm.schema import (
@@ -102,11 +102,16 @@ class BuildConfig:
     llm_model: str | None = None
     #: Allowed dropped model calls; None fails only when none are kept.
     llm_max_failures: int | None = None
+    #: Grounding threshold (0 to 1) per generator kind: ``template``, ``llm`` or
+    #: ``human``. Kinds not named keep ``checks.GROUNDING_THRESHOLD``.
+    grounding_thresholds: dict[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         limit = self.llm_max_failures
         if limit is not None and (type(limit) is not int or limit < 0):
             raise ValueError("--llm-max-failures must be a non-negative integer")
+        # Fail on a bad threshold before any generation work starts.
+        resolve_grounding_thresholds(self.grounding_thresholds)
         mode, _ = _parse_split_by(self.split_by)
         if self.split_at is not None:
             if mode != "time":
@@ -432,7 +437,9 @@ def build(
         _language_metadata(r, cited)
         _timestamp_metadata(r, cited)
 
-    report = run_checks(records, provisions)
+    overrides = config.grounding_thresholds
+    options = {"grounding_thresholds": overrides} if overrides else {}
+    report = run_checks(records, provisions, **options)
     if llm_report is not None:
         # A reply only counts as kept if its record survives the same checks as
         # templates. Detailed check failures remain in rejected.jsonl.
